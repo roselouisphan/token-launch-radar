@@ -105,7 +105,6 @@ td.plan small { display: block; font-size: 11px; font-family: var(--sans); }
 
 /* rail */
 .rail { display: flex; flex-direction: column; gap: var(--s3); }
-.rail .card { padding: var(--s4); }
 .formula { font: 13px/1.5 var(--mono); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: var(--s2) var(--s3); margin: 0 0 var(--s3); }
 .formula b { color: var(--value); font-weight: 600; }
 .method ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: var(--s2); font-size: 12.5px; color: #c6cde0; }

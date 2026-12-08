@@ -26,24 +26,24 @@
 
   // Category -> [sector, farm play]. Sectors pool thin categories; plays pick the farm route.
   var CATS = {
-    'Lending': ['Credit', 'lend'], 'CDP': ['Credit', 'lend'], 'CDP Manager': ['Credit', 'lend'],
+    'Lending': ['Credit', 'lend'], 'CDP': ['Credit', 'cdp'], 'CDP Manager': ['Credit', 'lend'],
     'Uncollateralized Lending': ['Credit', 'lend'], 'Collateral Markets': ['Credit', 'lend'],
-    'Collateral Management': ['Credit', 'lend'], 'Insurance': ['Credit', 'vault'],
+    'Collateral Management': ['Credit', 'lend'], 'Insurance': ['Credit', 'vault'], 'Dual-Token Stablecoin': ['Dollars & RWA', 'cdp'],
     'Risk Curators': ['Vaults', 'vault'], 'Onchain Capital Allocator': ['Vaults', 'vault'], 'Yield': ['Vaults', 'vault'],
     'Yield Aggregator': ['Vaults', 'vault'], 'Liquidity Manager': ['Vaults', 'vault'], 'Leveraged Farming': ['Vaults', 'vault'],
     'Farm': ['Vaults', 'vault'], 'Options Vault': ['Vaults', 'vault'], 'Indexes': ['Vaults', 'vault'],
     'Governance Incentives': ['Vaults', 'vault'],
     'Dexs': ['Trading', 'dex'], 'OTC Marketplace': ['Trading', 'dex'], 'Derivatives': ['Trading', 'perp'],
-    'Options': ['Trading', 'perp'], 'Interest Rate Derivatives': ['Trading', 'perp'], 'Prediction Market': ['Trading', 'perp'],
+    'Options': ['Trading', 'perp'], 'Interest Rate Derivatives': ['Trading', 'perp'], 'Prediction Market': ['Trading', 'predict'],
     'Launchpad': ['Trading', 'dex'], 'NFT Marketplace': ['Trading', 'dex'], 'Token Locker': ['Trading', 'dex'],
     'RWA': ['Dollars & RWA', 'rwa'], 'Basis Trading': ['Dollars & RWA', 'stable'], 'Stablecoin Wrapper': ['Dollars & RWA', 'stable'],
-    'Dual-Token Stablecoin': ['Dollars & RWA', 'stable'], 'CeDeFi': ['Dollars & RWA', 'stable'],
+    'CeDeFi': ['Dollars & RWA', 'stable'],
     'Liquid Staking': ['Staking', 'stake'], 'Staking Pool': ['Staking', 'stake'], 'Restaking': ['Staking', 'stake'],
     'Liquid Restaking': ['Staking', 'stake'], 'Restaked BTC': ['Staking', 'stake'], 'Anchor BTC': ['Staking', 'stake'],
     'Decentralized BTC': ['Staking', 'stake'],
     'Chain': ['Networks', 'chain'], 'Bridge': ['Networks', 'chain'], 'Canonical Bridge': ['Networks', 'chain'],
-    'Cross Chain Bridge': ['Networks', 'chain'], 'Payments': ['Networks', 'chain'], 'Privacy': ['Networks', 'chain'],
-    'Crypto Card Issuer': ['Networks', 'chain'], 'AI Agents': ['Networks', 'chain'], 'Decentralized AI': ['Networks', 'chain']
+    'Cross Chain Bridge': ['Networks', 'chain'], 'Payments': ['Networks', 'pay'], 'Privacy': ['Networks', 'chain'],
+    'Crypto Card Issuer': ['Networks', 'pay'], 'AI Agents': ['Networks', 'chain'], 'Decentralized AI': ['Networks', 'chain']
   };
   function sectorOf(cat) { return (CATS[cat] || ['Other'])[0]; }
   function playOf(cat) { return (CATS[cat] || [0, 'vault'])[1]; }
@@ -183,9 +183,8 @@
 
   // ---- farm planner -------------------------------------------------------------------------------
   // Gas in USD for one ordinary transaction, by chain (late-2026 levels, rounded up). Unknown chains: $0.25.
-  var GAS = { Ethereum: 1.5, Bitcoin: 2, Tron: 1, Cardano: 0.2, Binance: 0.08, Avalanche: 0.05, Polygon: 0.02,
-    Solana: 0.01, Sui: 0.01, Aptos: 0.01, Near: 0.01, Sonic: 0.01, Hyperliquid: 0.01, 'Hyperliquid L1': 0.01, Monad: 0.02,
-    Algorand: 0.002, Stellar: 0.002, Ripple: 0.002, TON: 0.03, Flare: 0.01, Bittensor: 0.01, CORE: 0.02, Noble: 0.02 };
+  var GAS = { Ethereum: 1.5, Bitcoin: 2, Tron: 1, Binance: 0.08, Avalanche: 0.05, Polygon: 0.02, Solana: 0.01, Sui: 0.01, Aptos: 0.01,
+    Sonic: 0.01, 'Hyperliquid L1': 0.01, Monad: 0.02, Algorand: 0.002, Stellar: 0.002, Ripple: 0.002, Flare: 0.01, Bittensor: 0.01, CORE: 0.02, Noble: 0.02 };
   var L2 = /^(Base|Arbitrum|Optimism|Ink|Unichain|Linea|Scroll|zkSync Era|Blast|Mantle|Katana|Plume Mainnet|World Chain|Berachain|Starknet|Plasma|Robinhood Chain|Arc|Pharos|Mezo|BSquared|Hemi|Celo|Sei|Kava|Manta|Morph|Etherlink|Ronin|Flow|Klaytn)$/;
   function gasFor(chain) { return GAS[chain] != null ? GAS[chain] : L2.test(chain) ? 0.05 : 0.25; }
   /** Farm where the TVL is but gas is cheap: the cheapest of the protocol's first three chains. */
@@ -203,18 +202,21 @@
     vault: { enter: 'approve and deposit {amt} USDC into the largest USDC vault {name} runs on {chain}', tx: 2, weekly: 'top up or rebalance a small amount and check its points page', wtx: 1, fee: 0 },
     lend: { enter: 'supply {amt} USDC to {name} on {chain}, then borrow 25% of it back so the wallet shows both sides of the market', tx: 3, weekly: 'repay and re-borrow a small amount', wtx: 2, fee: 0 },
     dex: { enter: "swap half of {amt} into the pair asset and add both sides to {name}'s deepest stablecoin pool on {chain}", tx: 4, weekly: 'route one swap of about $100 through it', wtx: 1, fee: 0.0005 },
+    cdp: { enter: "lock {amt} of collateral in {name} on {chain}, mint its stablecoin at a 30% loan-to-value and stake what you mint where {name} pays rewards", tx: 3, weekly: 'check the collateral ratio and top it up if it drifts', wtx: 1, fee: 0 },
     perp: { enter: 'deposit {amt} USDC as margin on {name} and open one position at 2x or less, hedged elsewhere', tx: 2, weekly: 'trade about twice the margin in volume at low leverage', wtx: 2, fee: 0.0005, weeklyFee: true },
+    predict: { enter: 'deposit {amt} USDC on {name} and spread it over three to five liquid markets you would hold to resolution', tx: 2, weekly: 'trade or rebalance one position', wtx: 1, fee: 0 },
+    pay: { enter: 'fund a {name} wallet or channel with {amt} USDC on {chain} and make three small payments through it', tx: 2, weekly: 'make one payment through {name}', wtx: 0, fee: 0 },
     stable: { enter: "mint {name}'s dollar with {amt} USDC on {chain} and stake or lock it in its own vault", tx: 3, weekly: 'compound the yield and keep the lock active', wtx: 1, fee: 0.0005 },
     rwa: { enter: "pass {name}'s KYC check, then subscribe {amt} USDC to its tokenized yield product on {chain}", tx: 2, weekly: 'confirm the balance accrues and the redemption window is open', wtx: 0, fee: 0, kycDays: 2 },
     chain: { enter: 'bridge {amt} USDC to {chain} and put it to work in {name} or two of its native apps', tx: 3, weekly: 'make one ordinary transaction on the network', wtx: 1, fee: 0.001 },
     stake: { enter: "stake {amt} worth of the network's asset through {name} on {chain} and keep the receipt token", tx: 2, weekly: 'restake or claim rewards once', wtx: 1, fee: 0 }
   };
 
-  function money(x) { return x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : '$' + x.toFixed(2); }
+  function money(x) { return x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : x > 0 && x < 0.01 ? '<$0.01' : '$' + x.toFixed(2); }
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function minutes(m) { return m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min'; }
   // Chains where USDC is not the working asset: the plan names the chain's own coin instead.
-  var NATIVE = { Bitcoin: 'BTC', 'Babylon Genesis': 'BTC', Bittensor: 'TAO', Cardano: 'ADA' };
+  var NATIVE = { Bitcoin: 'BTC', 'Babylon Genesis': 'BTC', Bittensor: 'TAO' };
 
   /**
    * The farm plan: six steps, each with what it costs and how long it takes, from the protocol's own
@@ -237,13 +239,13 @@
     var steps = [
       { k: 'Fund', text: 'Make a fresh wallet used only for this farm and withdraw ' + amt + ' of ' + asset + ' from an exchange straight to ' + fc.chain + ', plus a few dollars of gas token.', cost: fundFee, note: 'exchange withdrawal fee', mins: 15 },
       { k: 'Enter', text: cap(fill(play.enter)) + ' (' + play.tx + ' transactions).', cost: play.tx * gas + tradeFee, note: play.tx + ' x ' + money(gas) + ' gas' + (tradeFee ? ' + ' + money(tradeFee) + ' fees' : ''), mins: 10, days: play.kycDays || 0 },
-      { k: 'Stay active', text: 'Once a week, ' + fill(play.weekly) + ', so every points snapshot sees a live wallet (' + weeks + ' weeks).', cost: weeks * (play.wtx * gas + weeklyFee), note: weeks + ' x ' + money(play.wtx * gas + weeklyFee) + ' a week', mins: weeks * 5 },
+      { k: 'Stay active', text: 'Once a week, ' + fill(play.weekly) + ', so every points snapshot sees a live wallet (' + weeks + ' weeks).', cost: weeks * (play.wtx * gas + weeklyFee), note: play.wtx ? weeks + ' x ' + money(play.wtx * gas + weeklyFee) + ' a week' : 'off-chain or read-only', mins: weeks * 5 },
       { k: 'Hold', text: 'Keep the position ' + hold + ' days, past at least two monthly snapshots; the capital is parked, not spent.', cost: budget * model.cash_yield * hold / 365, note: 'forgone ' + model.cash_yield * 100 + '% cash yield', mins: 0, days: hold },
       { k: 'Exit rule', text: 'Withdraw early if TVL falls 25% in a week (it moved ' + drift + ') or withdrawals pause; otherwise re-check the plan on day ' + hold + '.', cost: 2 * gas, note: 'two exit transactions', mins: 10 },
       { k: 'Claim', text: "If a token is announced, claim only from the link on the protocol's own site or app, never from a DM or an ad, and log every transaction.", cost: gas, note: 'one claim transaction', mins: 10 }
     ];
     var total = 0, mins = 0;
-    steps.forEach(function (s) { s.cost = round(s.cost, 2); total += s.cost; mins += s.mins; });
+    steps.forEach(function (s) { s.cost = s.cost > 0 ? Math.max(0.01, round(s.cost, 2)) : 0; total += s.cost; mins += s.mins; });
     return { chain: fc.chain, gas: gas, hold: hold, budget: budget, steps: steps, cost: round(total, 2), mins: mins, days: hold + (play.kycDays || 0) };
   }
   /** One step as board.json's string: action, then its cost and time. */

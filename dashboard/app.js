@@ -165,17 +165,26 @@
     list.forEach(function (r) { shown[r.p.slug] = true; });
     var W = 268, H = 200, L = 34, B = 20, maxAge = 1460, lo = 6.7, hi = 9.75, top = R.board[0].implied;
     var px = function (d) { return L + Math.min(d == null ? 365 : d, maxAge) / maxAge * (W - L - 6); };
+    var rad = function (r) { return 1.6 + Math.sqrt(r.implied / top) * 9; };
     var py = function (v) { return H - B - (Math.log(v) / Math.LN10 - lo) / (hi - lo) * (H - B - 8); };
     var grid = [[1e7, '$10M'], [1e8, '$100M'], [1e9, '$1B']].map(function (t) {
       return '<line x1="' + L + '" x2="' + W + '" y1="' + py(t[0]).toFixed(1) + '" y2="' + py(t[0]).toFixed(1) + '"></line><text x="' + (L - 4) + '" y="' + (py(t[0]) + 4).toFixed(1) + '" class="ya">' + t[1] + '</text>';
     }).join('') + [0, 1, 2, 3, 4].map(function (y) { return '<text x="' + px(y * 365).toFixed(1) + '" y="' + (H - 4) + '" class="xa">' + (y ? y + 'y' : '0') + '</text>'; }).join('');
     var dots = R.board.slice().reverse().map(function (r) {
-      return '<circle class="d-' + (shown[r.p.slug] ? r.tier : 'out') + '" cx="' + px(r.age).toFixed(1) + '" cy="' + py(r.p.tvl_usd).toFixed(1) + '" r="' + (1.6 + Math.sqrt(r.implied / top) * 9).toFixed(1) + '"><title>' + esc(r.p.name + ' ' + usd(r.implied)) + '</title></circle>';
+      return '<circle class="d-' + (shown[r.p.slug] ? r.tier : 'out') + '" cx="' + px(r.age).toFixed(1) + '" cy="' + py(r.p.tvl_usd).toFixed(1) + '" r="' + rad(r).toFixed(1) + '"><title>' + esc(r.p.name + ' ' + usd(r.implied)) + '</title></circle>';
     }).join('');
-    // Name the top three; a label goes left when the next-ranked dot sits to its right.
-    var tags = R.board.slice(0, 3).map(function (r, i) {
-      var left = R.board.slice(0, 3).some(function (o) { return o !== r && px(o.age) > px(r.age) && Math.abs(py(o.p.tvl_usd) - py(r.p.tvl_usd)) < 14; });
-      return '<text class="tag" text-anchor="' + (left ? 'end' : 'start') + '" x="' + (px(r.age) + (left ? -13 : 13)).toFixed(1) + '" y="' + (py(r.p.tvl_usd) + 4).toFixed(1) + '">#' + r.rank + ' ' + esc(r.p.name.split(' ')[0]) + '</text>';
+    // Name the top three still shown: each label takes the first free spot (right, left, above, below)
+    // that stays inside the plot and clears the other named dots and the labels already placed.
+    var lead = R.board.filter(function (r) { return shown[r.p.slug]; }).slice(0, 3), boxes = [];
+    var tags = lead.map(function (r) {
+      var t = '#' + r.rank + ' ' + r.p.name.split(' ')[0], w = t.length * 5.8, cx = px(r.age), cy = py(r.p.tvl_usd), g = rad(r) + 4;
+      var hit = function (c) {
+        return c[0] < 2 || c[0] + w > W || boxes.some(function (b) { return c[0] < b[0] + b[2] + 4 && b[0] < c[0] + w + 4 && Math.abs(b[1] - c[1]) < 11; }) ||
+          lead.some(function (o) { var ox = px(o.age); return o !== r && ox > c[0] - 4 && ox < c[0] + w + 4 && Math.abs(py(o.p.tvl_usd) - c[1] + 4) < 8; });
+      };
+      var at = [[cx + g, cy + 4], [cx - g - w, cy + 4], [cx + g, cy - 8], [cx - g - w, cy - 8], [cx + g, cy + 16], [cx - g - w, cy + 16]].filter(function (c) { return !hit(c); })[0] || [cx + g, cy + 4];
+      boxes.push([at[0], at[1], w]);
+      return '<text class="tag" x="' + at[0].toFixed(1) + '" y="' + at[1].toFixed(1) + '">' + esc(t) + '</text>';
     }).join('');
     return '<section class="card map"><h2>Radar map</h2><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="TVL against time with no token">' + grid + dots + tags + '</svg>' +
       '<p class="fine">x: time listed with no token · y: TVL · dot: implied value</p><p class="keys">' + Object.keys(TIER).map(function (k) {
@@ -193,11 +202,11 @@
         '<td class="num">' + (c ? x(c.mcap_usd / c.tvl_usd) + (c.records > 1 ? '<small>' + c.records + ' records, ' + usd(c.tvl_usd) + '</small>' : '') : 'n/a') + '</td>' +
         '<td class="num">' + (c ? (c.slug === p.slug ? '✓ comp' : 'in ' + esc(c.name)) : '') + '</td></tr>';
     }).join('');
-    return '<div class="card table"><p class="lede">These ' + R.live.length + ' protocols already carry a token on record, so the market, not this model, prices them. They are never ranked. The ' + R.cal.market.n + ' traded tokens with a market cap calibrate the comps multiple, each cap set against the TVL of every record that carries it.</p>' +
+    return '<div class="card table"><p class="lede">These ' + R.live.length + ' protocols carry a token, so the market prices them and they are never ranked; the ' + R.cal.market.n + ' with a market cap calibrate the comps multiple.</p>' +
       '<table><thead><tr><th>Protocol</th><th>Token</th><th class="num">TVL</th><th class="num">Market cap</th><th class="num">Mcap / token TVL</th><th class="num">Calibrates</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
   }
   function asideTable() {
-    return '<div class="card table"><p class="lede">Pre-token on record, yet a product of a token that already trades under the house’s own watchlist rule, applied below the floor too.</p>' +
+    return '<div class="card table"><p class="lede">Pre-token on record, but a product of a traded token under the house’s watchlist rule, applied below the floor too.</p>' +
       '<table><thead><tr><th>Protocol</th><th>Category</th><th class="num">TVL</th><th>Why it is set aside</th></tr></thead><tbody>' + R.aside.map(function (a) {
         return '<tr><td class="proto"><b>' + esc(a.p.name) + '</b></td><td>' + esc(a.p.category || 'Uncategorised') + '</td><td class="num">' + usd(a.p.tvl_usd) + '</td><td class="dim">' + esc(a.why) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
@@ -282,7 +291,7 @@
     app.innerHTML = html;
     app.setAttribute('aria-busy', 'false');
     document.body.dataset.view = r ? 'detail' : S.tab;
-    document.getElementById('foot').textContent = 'Implied value is this entry’s model of what a token would be worth if the record stayed as it is: not a forecast that one launches, and not advice. Source: ' + SNAP.source + '.';
+    document.getElementById('foot').textContent = 'Implied value: what a token would be worth if the record stayed as it is. Not a launch forecast, not advice. Source: ' + SNAP.source + '.';
   }
 
   app.addEventListener('click', function (e) {

@@ -3,7 +3,8 @@
 // Reads the sealed DefiLlama snapshot, runs the value model and farm planner in dashboard/model.js (the
 // same file the page runs, so the board and the screenshots cannot drift apart), checks the board against
 // the gate's rules, and writes:
-//   /output/board.json     every pre-token protocol the radar ranks, with implied value and farm steps
+//   /output/board.json     every pre-token protocol the radar ranks, with implied value and farm steps,
+//                          plus the calibration (market, sector and category multiples, and each comp)
 //   /output/data.js        the raw snapshot plus board.json's ranks and values, for the page to re-derive
 //   /output/dashboard/     the page;  /output/screenshots/  its three captures
 //   /output/dossier.json   written last by the vendored make.fun library
@@ -121,7 +122,19 @@ const issue = gateIssue(rows, snap);
 if (issue !== null) fail(`the board would fail the gate: ${issue}`);
 
 mkdirSync(out, { recursive: true });
-writeFileSync(join(out, 'board.json'), `${JSON.stringify({ model: radar.model, as_of: snap.as_of, source: snap.source, rows })}\n`);
+// The calibration rides along, so every comps multiple on the board traces back to the tokens behind it.
+type Fit = { multiple: number; raw: number | null; n: number };
+const fits = (o: Record<string, Fit>) =>
+  Object.fromEntries(Object.keys(o).sort().map((k) => [k, { multiple: o[k].multiple, raw: o[k].raw, comps: o[k].n }]));
+const calibration = {
+  market: radar.cal.market,
+  sectors: fits(radar.cal.sectors),
+  categories: fits(radar.cal.categories),
+  comps: radar.cal.comps.map((c: { slug: string; category: string; tvl_usd: number; mcap_usd: number; records: number }) => ({
+    slug: c.slug, category: c.category, tvl_usd: c.tvl_usd, mcap_usd: c.mcap_usd, records: c.records,
+  })),
+};
+writeFileSync(join(out, 'board.json'), `${JSON.stringify({ model: radar.model, as_of: snap.as_of, source: snap.source, calibration, rows })}\n`);
 // The page gets the raw snapshot, not the answers: it re-runs the model and checks it lands on board.json.
 const check = rows.map((r: { slug: string; rank: number; implied_value_usd: number }) => [r.slug, r.rank, r.implied_value_usd]);
 writeFileSync(join(out, 'data.js'), `window.RADAR_SNAPSHOT=${JSON.stringify(snap)};\nwindow.RADAR_BOARD=${JSON.stringify(check)};\n`);
