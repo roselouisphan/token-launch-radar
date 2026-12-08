@@ -1,0 +1,5 @@
+out/
+.claude/
+node_modules/
+transcripts*.tar.gz
+*.log
